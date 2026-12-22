@@ -1,10 +1,14 @@
 import { createServerClient } from '@/lib/supabase';
 import { NextRequest } from 'next/server';
+import { requireSession } from '@/lib/auth/require-session';
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const unauthorized = requireSession(request);
+  if (unauthorized) return unauthorized;
+
   const supabase = createServerClient();
   const { id } = await params;
   const body = await request.json();

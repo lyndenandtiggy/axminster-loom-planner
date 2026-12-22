@@ -72,7 +72,7 @@
 - `src/app/dashboard/page.tsx` — 3-panel dashboard (client component, auth-guarded)
 
 **Components:**
-- `src/components/PinLock.tsx` — Full-screen PIN entry (PIN: 1755), number pad, shake animation
+- `src/components/PinLock.tsx` — Full-screen PIN entry, number pad, shake animation
 - `src/components/JobCard.tsx` — Job card with status badge, priority colour coding
 - `src/components/LoomCard.tsx` — Loom card with specs
 - `src/components/RunBlock.tsx` — Visual run block with proportional width bars
