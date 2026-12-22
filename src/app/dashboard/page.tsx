@@ -16,14 +16,6 @@ export default function DashboardPage() {
   const [selectedRun, setSelectedRun] = useState<Run | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Auth check
-  useEffect(() => {
-    const unlocked = localStorage.getItem('unlocked');
-    if (unlocked !== 'true') {
-      router.replace('/');
-    }
-  }, [router]);
-
   const fetchData = useCallback(async () => {
     try {
       const [jobsRes, loomsRes, runsRes] = await Promise.all([
@@ -31,6 +23,10 @@ export default function DashboardPage() {
         fetch('/api/looms'),
         fetch('/api/runs'),
       ]);
+      if ([jobsRes, loomsRes, runsRes].some((res) => res.status === 401 || res.status === 503)) {
+        router.replace('/');
+        return;
+      }
       const [jobsData, loomsData, runsData] = await Promise.all([
         jobsRes.json(),
         loomsRes.json(),
@@ -44,13 +40,23 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     void (async () => {
-      await fetchData();
+      try {
+        const res = await fetch('/api/auth/pin');
+        const data = (await res.json()) as { unlocked?: boolean };
+        if (!res.ok || !data.unlocked) {
+          router.replace('/');
+          return;
+        }
+        await fetchData();
+      } catch {
+        router.replace('/');
+      }
     })();
-  }, [fetchData]);
+  }, [fetchData, router]);
 
   const handleRunClick = (run: Run) => {
     setSelectedRun(run);
@@ -63,8 +69,13 @@ export default function DashboardPage() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('unlocked');
-    router.replace('/');
+    void (async () => {
+      try {
+        await fetch('/api/auth/pin', { method: 'DELETE' });
+      } finally {
+        router.replace('/');
+      }
+    })();
   };
 
   if (loading) {

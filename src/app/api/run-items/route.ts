@@ -1,7 +1,11 @@
 import { createServerClient } from '@/lib/supabase';
 import { NextRequest } from 'next/server';
+import { requireSession } from '@/lib/auth/require-session';
 
 export async function POST(request: NextRequest) {
+  const unauthorized = requireSession(request);
+  if (unauthorized) return unauthorized;
+
   const supabase = createServerClient();
   const body = await request.json();
 

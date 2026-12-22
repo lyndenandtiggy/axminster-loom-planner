@@ -3,44 +3,93 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
-const PIN = '1755';
-
 export default function PinLock() {
   const [input, setInput] = useState('');
   const [error, setError] = useState(false);
   const [shake, setShake] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
   const router = useRouter();
 
   useEffect(() => {
-    const unlocked = localStorage.getItem('unlocked');
-    if (unlocked === 'true') {
-      router.replace('/dashboard');
-    }
+    void (async () => {
+      try {
+        const res = await fetch('/api/auth/pin');
+        const data = (await res.json()) as {
+          unlocked?: boolean;
+          error?: string;
+        };
+        if (res.status === 503) {
+          setConfigError(
+            data.error ||
+              'PIN authentication is not configured. Set the LOOM_PLANNER_PIN environment variable.'
+          );
+          return;
+        }
+        if (data.unlocked) {
+          router.replace('/dashboard');
+        }
+      } catch {
+        // Stay on the lock screen if the session check fails.
+      }
+    })();
   }, [router]);
 
+  const rejectPin = () => {
+    setError(true);
+    setShake(true);
+    setTimeout(() => {
+      setInput('');
+      setError(false);
+      setShake(false);
+      setSubmitting(false);
+    }, 600);
+  };
+
+  const submitPin = async (pin: string) => {
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin }),
+      });
+      const data = (await res.json()) as { unlocked?: boolean; error?: string };
+
+      if (res.status === 503) {
+        setConfigError(
+          data.error ||
+            'PIN authentication is not configured. Set the LOOM_PLANNER_PIN environment variable.'
+        );
+        setInput('');
+        setSubmitting(false);
+        return;
+      }
+
+      if (res.ok && data.unlocked) {
+        router.push('/dashboard');
+        return;
+      }
+
+      rejectPin();
+    } catch {
+      rejectPin();
+    }
+  };
+
   const handlePress = (digit: string) => {
-    if (input.length >= 4) return;
+    if (submitting || configError || input.length >= 4) return;
     const next = input + digit;
     setInput(next);
     setError(false);
 
     if (next.length === 4) {
-      if (next === PIN) {
-        localStorage.setItem('unlocked', 'true');
-        router.push('/dashboard');
-      } else {
-        setError(true);
-        setShake(true);
-        setTimeout(() => {
-          setInput('');
-          setError(false);
-          setShake(false);
-        }, 600);
-      }
+      void submitPin(next);
     }
   };
 
   const handleBackspace = () => {
+    if (submitting || configError) return;
     setInput((prev) => prev.slice(0, -1));
     setError(false);
   };
@@ -90,8 +139,12 @@ export default function PinLock() {
         </div>
 
         {/* Error message */}
-        <div className={`text-sm text-red-400 transition-opacity duration-200 ${error ? 'opacity-100' : 'opacity-0'}`}>
-          Incorrect PIN. Try again.
+        <div
+          className={`text-sm text-center max-w-sm transition-opacity duration-200 ${
+            error || configError ? 'opacity-100' : 'opacity-0'
+          } ${configError ? 'text-amber-400' : 'text-red-400'}`}
+        >
+          {configError || 'Incorrect PIN. Try again.'}
         </div>
 
         {/* Number pad */}
@@ -100,9 +153,11 @@ export default function PinLock() {
             <button
               key={n}
               onClick={() => handlePress(String(n))}
+              disabled={submitting || Boolean(configError)}
               className="w-16 h-16 rounded-xl bg-[#12121a] border border-[#1e1e2e] text-[#e2e8f0] text-xl font-medium
                 hover:bg-[#1a1a28] hover:border-[#6366f1]/40 active:scale-95
-                transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#6366f1]/50"
+                transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#6366f1]/50
+                disabled:opacity-50 disabled:pointer-events-none"
             >
               {n}
             </button>
@@ -110,18 +165,22 @@ export default function PinLock() {
           <div /> {/* spacer */}
           <button
             onClick={() => handlePress('0')}
+            disabled={submitting || Boolean(configError)}
             className="w-16 h-16 rounded-xl bg-[#12121a] border border-[#1e1e2e] text-[#e2e8f0] text-xl font-medium
               hover:bg-[#1a1a28] hover:border-[#6366f1]/40 active:scale-95
-              transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#6366f1]/50"
+              transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#6366f1]/50
+              disabled:opacity-50 disabled:pointer-events-none"
           >
             0
           </button>
           <button
             onClick={handleBackspace}
+            disabled={submitting || Boolean(configError)}
             className="w-16 h-16 rounded-xl bg-[#12121a] border border-[#1e1e2e] text-[#64748b] text-lg
               hover:bg-[#1a1a28] hover:border-[#1e1e2e] active:scale-95
               transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#6366f1]/50
-              flex items-center justify-center"
+              flex items-center justify-center
+              disabled:opacity-50 disabled:pointer-events-none"
             aria-label="Backspace"
           >
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
