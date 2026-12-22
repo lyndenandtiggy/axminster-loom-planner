@@ -47,7 +47,9 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    fetchData();
+    void (async () => {
+      await fetchData();
+    })();
   }, [fetchData]);
 
   const handleRunClick = (run: Run) => {
